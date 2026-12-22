@@ -217,7 +217,12 @@ function paintEnv(){const c=document.createElement('canvas');c.width=1024;c.heig
 const $=id=>document.getElementById(id);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 let sender=SENDER,message=MESSAGE;
-try{const h=decodeURIComponent(location.hash.slice(1));if(h)sender=h.slice(0,12)}catch(e){}
+// 보내는 사람 이름 <-> URL 해시 (#from-코드). 해시는 영문·숫자만 쓰므로 글자마다 4자리 36진수로 바꿔 저장
+const packName=n=>'from-'+Array.from({length:n.length},(_,i)=>n.charCodeAt(i).toString(36).padStart(4,'0')).join('');
+const unpackName=h=>{try{if(!/^from-([0-9a-z]{4})+$/.test(h))return h&&!h.startsWith('from-')?decodeURIComponent(h).slice(0,12):'';return String.fromCharCode(...h.slice(5).match(/.{4}/g).map(x=>parseInt(x,36))).slice(0,12)}catch(e){return ''}};
+const nameInHash=()=>unpackName(location.hash.slice(1));
+const writeHash=()=>{try{const h=sender===SENDER?'':packName(sender);if(location.hash.slice(1)!==h)location.hash=h}catch(e){}};
+let hashName=nameInHash();if(hashName)sender=hashName;
 
 let R;
 try{R=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'})}catch(e){$('veil').textContent='이 기기에서는 3D 화면을 열 수 없어요. 다른 브라우저로 열어 주세요.';throw e}
@@ -447,11 +452,11 @@ $('hint').onclick=()=>{if(topStar.t<0)launch(topStar);else if(!opened)openGift()
 $('close').onclick=()=>$('letter').classList.remove('on');
 function setSender(){$('sub').textContent=sender+' 님이 보낸 크리스마스 선물';const o=tag.material.map,n=label();tag.material.map=tag.material.emissiveMap=n;tag.material.needsUpdate=true;if(o)o.dispose()}
 $('rename').onclick=()=>{$('iname').value=sender;$('imsg').value=message===MESSAGE?'':message;$('edit').classList.add('on');$('iname').focus()};
-$('form').onsubmit=e=>{e.preventDefault();sender=$('iname').value.trim()||SENDER;message=$('imsg').value.trim()||MESSAGE;setSender();$('edit').classList.remove('on')};
+$('form').onsubmit=e=>{e.preventDefault();sender=$('iname').value.trim().slice(0,12)||SENDER;message=$('imsg').value.trim()||MESSAGE;setSender();writeHash();$('edit').classList.remove('on')};
 document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('on')}));
 addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'))});
 window.claude?.hot?.snapshot?.(()=>({sender,message}));
-{const d=window.claude?.hot?.data;if(d?.sender){sender=d.sender;message=d.message}}
+{const d=window.claude?.hot?.data;if(d?.sender){if(!hashName)sender=d.sender;message=d.message}}
 const ray=new THREE.Raycaster(),m2=new THREE.Vector2(),el=R.domElement;let down=null,yaw=0,yawTo=0;
 const pick=e=>{m2.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(m2,cam);const s=ray.intersectObjects(stars.filter(s=>s.t<0).map(s=>s.hit))[0];return s?s.object.userData.star:ray.intersectObject(main,true).length?main:null};
 el.addEventListener('pointerdown',e=>{down={x:e.clientX,yaw:yawTo,moved:false}});
@@ -489,6 +494,7 @@ function frame(now){const raw=(now-last)/1000;last=now;update(Math.min(.05,Math.
   // 느린 기기에서는 해상도를 자동으로 낮춤
   if(++frames>30&&raw<.3){slow=slow*.95+raw*.05;if(slow>.03&&dpr>.8){dpr=Math.max(.8,dpr*.82);resize();frames=0;slow=0}}
   requestAnimationFrame(frame)}
+addEventListener('hashchange',()=>{const n=nameInHash()||SENDER;if(n!==sender){sender=n;setSender()}});
 window.xmas={update,render,launch,openGift,topStar,small};
 setSender();updateHint();update(0);render();requestAnimationFrame(t=>{last=t;$('veil').classList.add('off');frame(t)});
 document.fonts?.load("700 80px 'Gowun Batang'",sender+'보내는사람').then(()=>document.fonts.load("40px 'Gowun Batang'",'보내는 사람 따뜻한 마음을 담아')).then(setSender,()=>{});
